@@ -176,7 +176,7 @@ module.exports = async (req, res) => {
 
           if (uniqueProductNos.length > 0) {
             const productQuery = uniqueProductNos.join(',');
-            const prodRes = await fetch(`https://${mall_id}.cafe24api.com/api/v2/admin/products?product_no=${productQuery}&fields=product_no,product_name,list_image`, {
+            const prodRes = await fetch(`https://${mall_id}.cafe24api.com/api/v2/admin/products?product_no=${productQuery}&fields=product_no,product_name,detail_image,list_image`, {
               method: 'GET',
               headers: {
                 'Authorization': `Bearer ${accessToken}`,
@@ -190,7 +190,7 @@ module.exports = async (req, res) => {
               products.forEach(p => {
                 productInfoMap[p.product_no] = {
                   name: p.product_name,
-                  image: p.list_image
+                  image: p.detail_image || p.list_image
                 };
               });
               console.log(`📦 [상품 정보 매핑 성공] ${products.length}개의 상품 정보 획득`);

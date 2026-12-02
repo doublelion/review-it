@@ -538,14 +538,20 @@
         r.product_img
       ].find(isValidImage) || null;
 
-      const productImg = rawProductImg
-        ? rawProductImg.replace(/\/web\/product\/(tiny|small|medium)\//i, '/web/product/big/')
-        : null;
+      // ==================================================
+      // 2순위 : 상품 이미지 (DB 정식 API 이미지 최우선 -> 스크래핑 이미지 폴백)
+      // ==================================================
+      const productImg = [
+        r.product_image,
+        r.product_img,
+        r.scraped_product_img
+      ].find(isValidImage) || null;
 
       // ==================================================
       // 3순위 : 최종 썸네일 (최후의 보루)
       // ==================================================
       const thumb = reviewImg || productImg || CONFIG.defaultImg;
+
 
       const cleanContent = r.clean_text_body || '내용이 없습니다.';
       const avgScore = r.product_avg_score || r.stars || 5;
@@ -600,11 +606,12 @@
 
       return `
         <div class="rit-masonry-item" onclick="if(window.ReviewApp) window.ReviewApp.openModal('${r.id}')">
-                    <div style="position: relative; width: 100%; overflow: hidden; background: rgba(0,0,0,0.02);">
+          <div style="position: relative; width: 100%; overflow: hidden; background: rgba(0,0,0,0.02);">
             <img src="${thumb}" class="rit-masonry-img" loading="lazy"
-                 data-fallback="${rawProductImg || CONFIG.defaultImg}"
-                 onerror="if(this.src !== this.dataset.fallback){ this.src = this.dataset.fallback; } else { this.onerror=null; this.src='${CONFIG.defaultImg}'; }">
+                 onerror="this.onerror=null; this.src='${productImg || CONFIG.defaultImg}';">
             ${verifiedBadgeHtml}
+          </div>
+
           </div>
 
           <div class="rit-masonry-info">

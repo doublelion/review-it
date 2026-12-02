@@ -40,7 +40,7 @@ export default async function handler(req, res) {
         'X-Cafe24-Api-Version': CAFE24_API_VERSION
       }
     });
-    
+
     if (!articleRes.ok) throw new Error('Failed to fetch article');
     const { article } = await articleRes.json();
 
@@ -49,18 +49,20 @@ export default async function handler(req, res) {
     let productImage = null;
 
     if (productNo) {
-      const prodRes = await fetch(`https://${mall_id}.cafe24api.com/api/v2/admin/products/${productNo}?fields=product_name,list_image`, {
+      const prodRes = await fetch(`https://${mall_id}.cafe24api.com/api/v2/admin/products/${productNo}?fields=product_name,detail_image,list_image`, {
+
         headers: {
           'Authorization': `Bearer ${accessToken}`,
           'X-Cafe24-Api-Version': CAFE24_API_VERSION
         }
       });
-      
+
       if (prodRes.ok) {
         const { product } = await prodRes.json();
         productName = product.product_name;
-        productImage = product.list_image;
+        productImage = product.detail_image || product.list_image;
       }
+
     }
 
     // 💡 [핵심 픽스]: 기존 리뷰의 노출 상태(is_visible) 값 보존 로직 추가
@@ -78,8 +80,8 @@ export default async function handler(req, res) {
       mall_id: mall_id,
       article_no: String(article.article_no),
       product_no: productNo || null,
-      product_name: productName,        
-      product_image: productImage,      
+      product_name: productName,
+      product_image: productImage,
       member_id: article.member_id || 'guest',
       writer: article.writer || '고객',
       author_name: article.writer || '고객',
