@@ -707,16 +707,20 @@
       const actualProductNo = d.scraped_product_no || d.product_no || '';
       const productLink = actualProductNo ? `/product/detail.html?product_no=${actualProductNo}` : '';
 
-      const productChipHtml = `
+      // ✅ 방어 로직: 살아있는 상품일 때만 칩 노출
+      const hasValidProduct = Boolean(productLink && (productImg || d.product_name || d.scraped_product_name));
+
+      const productChipHtml = hasValidProduct ? `
         <div class="rit-product-chip" 
-             ${productLink ? `onclick="event.stopPropagation(); window.location.href='${productLink}';"` : ''} 
+             onclick="event.stopPropagation(); window.location.href='${productLink}';" 
              onmouseover="this.style.background='#f1f5f9'" 
              onmouseout="this.style.background='#f8fafc'"
              style="display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #f1f5f9; padding: 6px 10px; border-radius: 6px; margin-bottom: 12px; transition: background 0.2s; cursor: pointer;">
           <img src="${productImg || CONFIG.DEFAULT_IMG}" style="width: 22px; height: 22px; border-radius: 4px; object-fit: cover; flex-shrink: 0;" alt="product" onerror="this.src='${CONFIG.DEFAULT_IMG}'">
           <span style="font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${actualProductName}</span>
         </div>
-      `;
+      ` : '';
+
 
       const verifiedBadgeHtml = !isMallOwner ? `
       <span style="position: absolute; right: 8px; bottom: 8px; background: rgba(255,255,255,0.85); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); color: #3f3f46; padding: 4px 6px; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: -0.5px; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">구매 인증</span>
@@ -994,7 +998,6 @@
       if (validProductNo) {
         const productUrl = `/product/detail.html?product_no=${validProductNo}`;
 
-        // 💡 [핵심] 칩(Chip) 전용 상품 이미지 유효성 검사 (더미/노이미지 차단)
         const isValidImage = (src) => {
           if (!src || typeof src !== 'string') return false;
           const val = src.trim();
@@ -1004,20 +1007,25 @@
           return true;
         };
 
-        // 💡 [핵심] 리뷰 첨부파일(all_images) 의존성을 끊고, 순수 상품 이미지만 최우선 탐색
-        const productImg = [
-          currentReviewData?.scraped_product_img,
+        const validProductImg = [
           currentReviewData?.product_image,
-          currentReviewData?.product_img
-        ].find(isValidImage) || CONFIG.DEFAULT_IMG;
+          currentReviewData?.product_img,
+          currentReviewData?.scraped_product_img
+        ].find(isValidImage) || null;
 
-        shoppableBtnHtml = `
-          <a href="${productUrl}" target="_self" style="display:flex; align-items:center; gap:6px; background:#f8fafc; padding:5px 12px; border-radius:6px; border:1px solid #f1f5f9; text-decoration:none; transition:all 0.2s;">
-             <img src="${productImg}" onerror="this.onerror=null; this.src='${CONFIG.DEFAULT_IMG}';" style="width:16px; height:16px; border-radius:3px; object-fit:cover;">
-             <span style="font-size:10.5px; font-weight:700; color:#475569;">상품 보기 〉</span>
-          </a>
-        `;
+        // ✅ 방어 로직: 상품 이미지나 상품명이 확인된 경우에만 모달 내 상품 보기 버튼 생성
+        const hasValidProduct = Boolean(validProductImg || currentReviewData?.product_name || currentReviewData?.scraped_product_name);
+
+        if (hasValidProduct) {
+          shoppableBtnHtml = `
+            <a href="${productUrl}" target="_self" style="display:flex; align-items:center; gap:6px; background:#f8fafc; padding:5px 12px; border-radius:6px; border:1px solid #f1f5f9; text-decoration:none; transition:all 0.2s;">
+               <img src="${validProductImg || CONFIG.DEFAULT_IMG}" onerror="this.onerror=null; this.src='${CONFIG.DEFAULT_IMG}';" style="width:16px; height:16px; border-radius:3px; object-fit:cover;">
+               <span style="font-size:10.5px; font-weight:700; color:#475569;">상품 보기 〉</span>
+            </a>
+          `;
+        }
       }
+
 
       const headerHtml = `
         <div class="rit-comm-head" style="margin-top:25px; border-top:1px solid #eee; padding-top:15px; margin-bottom:15px; display:flex; justify-content:space-between; align-items:center;">

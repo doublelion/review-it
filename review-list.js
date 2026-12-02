@@ -552,14 +552,18 @@
       const actualProductNo = r.scraped_product_no || r.product_no || '';
       const productLink = actualProductNo ? `/product/detail.html?product_no=${actualProductNo}` : '';
 
-      const productChipHtml = `
+      // ✅ 방어 로직: 상품 번호가 있고, 실제 상품 이미지 또는 상품명이 확인된 경우에만 칩 노출
+      const hasValidProduct = Boolean(productLink && (productImg || r.product_name || r.scraped_product_name));
+
+      const productChipHtml = hasValidProduct ? `
         <div class="rit-product-chip" 
-             ${productLink ? `onclick="event.stopPropagation(); window.location.href='${productLink}';"` : ''} 
+             onclick="event.stopPropagation(); window.location.href='${productLink}';" 
              style="display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #f1f5f9; padding: 6px 10px; border-radius: 6px; margin-bottom: 12px; transition: background 0.2s; cursor: pointer;">
           <img src="${productImg || CONFIG.defaultImg}" class="rit-product-chip-img" style="width: 22px; height: 22px; border-radius: 4px; object-fit: cover; flex-shrink: 0;" alt="product" onerror="this.src='${CONFIG.defaultImg}'">
           <span class="rit-product-chip-name" style="font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${actualProductName}</span>
         </div>
-      `;
+      ` : '';
+
 
       const rawName = (r.author_name ? r.author_name : (r.writer || '고객')).trim();
       const adminKeywords = ['관리자', 'official', '운영자', 'admin', '대표', '주인장', 'md', '스토어', '스태프', 'staff'];
