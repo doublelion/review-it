@@ -151,6 +151,66 @@
       this.fetchReviews();
       this.initIntersectionObserver();
     },
+    async checkProductAlive(productNo) {
+      if (window.ReviewApp && typeof window.ReviewApp.checkProductAlive === 'function') {
+        return await window.ReviewApp.checkProductAlive(productNo);
+      }
+      if (!productNo) return false;
+      const cacheKey = `rit_prd_alive_${CONFIG.mallId}_${productNo}`;
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached === '1') return true;
+      if (cached === '0') return false;
+
+      try {
+        const res = await fetch(`/product/detail.html?product_no=${productNo}`, { method: 'GET' });
+        if (!res.ok) {
+          sessionStorage.setItem(cacheKey, '0');
+          return false;
+        }
+        const html = await res.text();
+        const isDead =
+          html.includes('다시 한번 확인해주세요') ||
+          html.includes('접근하신 주소의 페이지는') ||
+          html.includes('사라졌거나 다른 페이지로 변경') ||
+          html.includes('판매가 중지된 상품') ||
+          html.includes('진열되지 않은 상품');
+
+        sessionStorage.setItem(cacheKey, isDead ? '0' : '1');
+        return !isDead;
+      } catch (e) {
+        return true;
+      }
+    },
+
+    async goProduct(event, productNo) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (!productNo) return;
+      const alive = await this.checkProductAlive(productNo);
+      if (!alive) {
+        document.querySelectorAll(`[data-rit-prd-chip="${productNo}"]`).forEach(el => {
+          el.style.setProperty('display', 'none', 'important');
+        });
+        alert('현재 판매 중지되었거나 진열되지 않은 상품입니다.');
+        return;
+      }
+      window.location.href = `/product/detail.html?product_no=${productNo}`;
+    },
+
+    pruneDeadProductChips(rootEl = document) {
+      const chips = rootEl.querySelectorAll('[data-rit-prd-chip]');
+      const uniqueNos = [...new Set(Array.from(chips).map(el => el.getAttribute('data-rit-prd-chip')).filter(Boolean))];
+      uniqueNos.forEach(async (pNo) => {
+        const alive = await this.checkProductAlive(pNo);
+        if (!alive) {
+          document.querySelectorAll(`[data-rit-prd-chip="${pNo}"]`).forEach(el => {
+            el.style.setProperty('display', 'none', 'important');
+          });
+        }
+      });
+    },
 
     hideConflicts() {
       const selectors = [
@@ -584,12 +644,14 @@
 
       const productChipHtml = hasValidProduct ? `
         <div class="rit-product-chip" 
-             onclick="event.stopPropagation(); window.location.href='${productLink}';" 
+             data-rit-prd-chip="${actualProductNo}"
+             onclick="ReviewListApp.goProduct(event, '${actualProductNo}')" 
              style="display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #f1f5f9; padding: 6px 10px; border-radius: 6px; margin-bottom: 12px; transition: background 0.2s; cursor: pointer;">
           <img src="${productImg || CONFIG.defaultImg}" class="rit-product-chip-img" style="width: 22px; height: 22px; border-radius: 4px; object-fit: cover; flex-shrink: 0;" alt="product" onerror="this.src='${CONFIG.defaultImg}'">
           <span class="rit-product-chip-name" style="font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${actualProductName}</span>
         </div>
       ` : '';
+
 
       const rawName = (r.author_name ? r.author_name : (r.writer || '고객')).trim();
       const adminKeywords = ['관리자', 'official', '운영자', 'admin', '대표', '주인장', 'md', '스토어', '스태프', 'staff'];
@@ -656,6 +718,7 @@
       `).join('');
 
       this.currentCols = cols;
+      this.pruneDeadProductChips(grid); // ✅ 비진열/판매중지 상품 칩 자동 숨김
     },
 
     initIntersectionObserver() {

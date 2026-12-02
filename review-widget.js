@@ -119,6 +119,69 @@
       grid_rows_desktop: 5,
       grid_rows_mobile: 2
     },
+    // 🛡️ [신규] 카페24 비진열/삭제 상품 실시간 판별기 (세션 캐시로 중복 호출 완벽 방지)
+    async checkProductAlive(productNo) {
+      if (!productNo) return false;
+      const cacheKey = `rit_prd_alive_${CONFIG.MALL_ID}_${productNo}`;
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached === '1') return true;
+      if (cached === '0') return false;
+
+      try {
+        const res = await fetch(`/product/detail.html?product_no=${productNo}`, { method: 'GET' });
+        if (!res.ok) {
+          sessionStorage.setItem(cacheKey, '0');
+          return false;
+        }
+        const html = await res.text();
+        // 카페24 비진열/삭제/접근불가 안내 페이지 특유의 문구 및 구조 감지
+        const isDead =
+          html.includes('다시 한번 확인해주세요') ||
+          html.includes('접근하신 주소의 페이지는') ||
+          html.includes('사라졌거나 다른 페이지로 변경') ||
+          html.includes('판매가 중지된 상품') ||
+          html.includes('진열되지 않은 상품');
+
+        sessionStorage.setItem(cacheKey, isDead ? '0' : '1');
+        return !isDead;
+      } catch (e) {
+        return true;
+      }
+    },
+
+    // 🛡️ [신규] 클릭 시 깨진 페이지 이동 원천 차단 핸들러
+    async goProduct(event, productNo) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (!productNo) return;
+
+      const alive = await this.checkProductAlive(productNo);
+      if (!alive) {
+        document.querySelectorAll(`[data-rit-prd-chip="${productNo}"]`).forEach(el => {
+          el.style.setProperty('display', 'none', 'important');
+        });
+        alert('현재 판매 중지되었거나 진열되지 않은 상품입니다.');
+        return;
+      }
+      window.location.href = `/product/detail.html?product_no=${productNo}`;
+    },
+
+    // 🛡️ [신규] 화면에 그려진 상품 칩들을 백그라운드에서 조용히 검사하여 죽은 상품 칩 즉시 제거
+    pruneDeadProductChips(rootEl = document) {
+      const chips = rootEl.querySelectorAll('[data-rit-prd-chip]');
+      const uniqueNos = [...new Set(Array.from(chips).map(el => el.getAttribute('data-rit-prd-chip')).filter(Boolean))];
+
+      uniqueNos.forEach(async (pNo) => {
+        const alive = await this.checkProductAlive(pNo);
+        if (!alive) {
+          document.querySelectorAll(`[data-rit-prd-chip="${pNo}"]`).forEach(el => {
+            el.style.setProperty('display', 'none', 'important');
+          });
+        }
+      });
+    },
 
     cleanEditorText(text) {
       if (!text) return "";
@@ -516,17 +579,17 @@
           : ''
         }
 
-    ${isGrid
-          ? `<div class="rit-main-grid-layout" style="--pc-cols: ${pcCols}; --mo-cols: ${Math.floor(moCols)};">
-              ${reviews.map(id => this.getCardHTML(id)).join('')}
-             </div>`
-          : `<div class="swiper rit-main-swiper">
-              <div class="swiper-wrapper">
-                ${reviews.map(id => `<div class="swiper-slide">${this.getCardHTML(id)}</div>`).join('')}
-              </div>
-             </div>`
-        }
-      `;
+      ${isGrid
+            ? `<div class="rit-main-grid-layout" style="--pc-cols: ${pcCols}; --mo-cols: ${Math.floor(moCols)};">
+                ${reviews.map(id => this.getCardHTML(id)).join('')}
+              </div>`
+            : `<div class="swiper rit-main-swiper">
+                <div class="swiper-wrapper">
+                  ${reviews.map(id => `<div class="swiper-slide">${this.getCardHTML(id)}</div>`).join('')}
+                </div>
+              </div>`
+          }
+        `;
 
       container.innerHTML = mainHtml;
 
@@ -575,6 +638,9 @@
         });
       }
       this.initModal();
+
+      this.pruneDeadProductChips(container); // ✅ 죽은 상품 칩 백그라운드 자동 제거
+
     },
 
     initModal() {
@@ -711,7 +777,8 @@
 
       const productChipHtml = hasValidProduct ? `
         <div class="rit-product-chip" 
-             onclick="event.stopPropagation(); window.location.href='${productLink}';" 
+             data-rit-prd-chip="${actualProductNo}"
+             onclick="ReviewApp.goProduct(event, '${actualProductNo}')" 
              onmouseover="this.style.background='#f1f5f9'" 
              onmouseout="this.style.background='#f8fafc'"
              style="display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #f1f5f9; padding: 6px 10px; border-radius: 6px; margin-bottom: 12px; transition: background 0.2s; cursor: pointer;">
@@ -719,6 +786,7 @@
           <span style="font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${actualProductName}</span>
         </div>
       ` : '';
+
 
 
       const verifiedBadgeHtml = !isMallOwner ? `
@@ -1017,12 +1085,13 @@
 
         if (hasValidProduct) {
           shoppableBtnHtml = `
-            <a href="${productUrl}" target="_self" style="display:flex; align-items:center; gap:6px; background:#f8fafc; padding:5px 12px; border-radius:6px; border:1px solid #f1f5f9; text-decoration:none; transition:all 0.2s;">
+            <a href="${productUrl}" data-rit-prd-chip="${validProductNo}" onclick="ReviewApp.goProduct(event, '${validProductNo}')" style="display:flex; align-items:center; gap:6px; background:#f8fafc; padding:5px 12px; border-radius:6px; border:1px solid #f1f5f9; text-decoration:none; transition:all 0.2s;">
                <img src="${validProductImg || CONFIG.DEFAULT_IMG}" onerror="this.onerror=null; this.src='${CONFIG.DEFAULT_IMG}';" style="width:16px; height:16px; border-radius:3px; object-fit:cover;">
                <span style="font-size:10.5px; font-weight:700; color:#475569;">상품 보기 〉</span>
             </a>
           `;
         }
+
       }
 
 
@@ -1032,7 +1101,7 @@
           ${shoppableBtnHtml}
         </div>
       `;
-
+      setTimeout(() => this.pruneDeadProductChips(container), 0);
       if (comments.length === 0) {
         container.innerHTML = headerHtml + `
         <div class="rit-no-comm" style="margin-top:10px; padding:20px; text-align:center;">
