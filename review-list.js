@@ -1,10 +1,11 @@
 /**
- * @Project: Review-It Universal Board List Engine v1.1.0 (True Masonry Patch)
+ * @Project: Review-It Universal Board List Engine v1.1.1 (True Masonry + Custom Domain & Board Filter Patch)
  * @Role: Cafe24 Review SaaS Lead Developer
- * @Update: 
- *  1. [헤더] 중앙 정렬 및 기존 우아한 타이포그래피 완벽 원복
- *  2. [레이아웃] CSS column-count 폐기 -> JS 기반 DOM Flex Column 분배 방식(True Masonry) 적용
- *  3. [버그픽스] 아이템 개수가 적을 때 한쪽으로 쏠리거나 텅 비는 현상, 세로로 늘어나는 기괴한 현상 100% 원천 차단
+ * @Update:
+ *  1. [라우팅] board_no 파라미터 생략형(/board/product/list.html) 허용 및 타 게시판(1002, 6 등) 완벽 차단
+ *  2. [도메인] 독립 도메인(elvora.co.kr 등) 환경에서 실제 카페24 Mall ID 역추적 로직 추가
+ *  3. [폴백] 구독 제한(403) 또는 리뷰 0건 시 카페24 기본 게시판 즉시 원복(restoreCafe24Board)
+ *  4. [방어] 삭제/비노출 상품 칩 자동 숨김 및 DB 정식 상품 이미지 우선 노출
  */
 (function (window) {
   if (window.RIT_LIST_LOADED) return;
@@ -22,9 +23,10 @@
     return (tmp.textContent || tmp.innerText || "").trim();
   };
 
-
   const getDynamicConfig = () => {
     let cafe24MallId = null;
+
+    // 1차: 카페24 전역 객체 탐색
     if (typeof window.CAFE24API !== 'undefined' && window.CAFE24API.MALL_ID) {
       cafe24MallId = window.CAFE24API.MALL_ID;
     } else if (typeof window.SHOP_ID !== 'undefined' && window.SHOP_ID) {
@@ -32,7 +34,24 @@
     } else if (typeof EC_SHOP_ID !== 'undefined' && EC_SHOP_ID) {
       cafe24MallId = EC_SHOP_ID;
     }
-    let fallbackMallId = window.location.hostname.split('.').filter(part => !['www', 'm', 'cafe24', 'com', 'co', 'kr'].includes(part))[0];
+
+    // 2차: 독립 도메인 환경에서 DOM 내 카페24 스크립트/이미지 경로로 실제 mall_id 역추적
+    if (!cafe24MallId) {
+      const scripts = document.querySelectorAll('script[src*="cafe24"], link[href*="cafe24"]');
+      for (const el of scripts) {
+        const url = el.src || el.href || '';
+        const match = url.match(/\/\/([a-z0-9_-]+)\.cafe24(?:api)?\.com/i);
+        if (match && match[1] && !['img', 'echosting', 'www', 'm', 'js'].includes(match[1].toLowerCase())) {
+          cafe24MallId = match[1];
+          break;
+        }
+      }
+    }
+
+    // 3차: 호스트네임 폴백
+    let fallbackMallId = window.location.hostname
+      .split('.')
+      .filter(part => !['www', 'm', 'cafe24', 'com', 'co', 'kr'].includes(part))[0];
 
     let mallName = "REVIEW-IT";
     const ogSiteName = document.querySelector('meta[property="og:site_name"]');
@@ -69,22 +88,21 @@
     return;
   }
 
-  // 1. 일반 URL: /board/product/list... 이면서 board_no가 정확히 '4'일 때만
-  const isStandardReviewBoard = currentPath.includes('/board/product/list') && boardNo === '4';
-  // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
+  // ✅ 1. 일반 URL: /board/product/list... 이면서 board_no가 없거나(기본 4번 후기) 정확히 '4'일 때만 통과 (1002, 6 등은 차단)
+  const isStandardReviewBoard = currentPath.includes('/board/product/list') && (!boardNo || boardNo === '4');
+  // ✅ 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만 통과
   const isSeoReviewBoard = /^\/board\/[^/]+\/4(\/|$)/.test(decodedPath) && (!boardNo || boardNo === '4');
 
   const isReviewBoardPage = isStandardReviewBoard || isSeoReviewBoard;
 
   if (!isReviewBoardPage) return;
 
-
-
-  // limit을 24로 변경
   const CONFIG = {
+    sbUrl: 'https://ozxnynnntkjjjhyszbms.supabase.co/rest/v1',
+    sbKey: 'sb_publishable_ppOXwf1JcyyAalzT7tgzdw_OZYfCFVt',
     mallId: env.mallId,
     mallName: env.mallName,
-    limit: 24, // 기존 15 -> 24로 변경
+    limit: 24,
     defaultImg: 'https://review-it-tau.vercel.app/assets/rit_noimg.jpg',
     starPath: '//img.echosting.cafe24.com/skin/skin/board/icon-star-rating'
   };
@@ -95,9 +113,14 @@
     hasMore: true,
     renderedIds: new Set(),
     allFetchedReviews: [],
-    currentCols: 0, // 💡 현재 활성화된 화면의 단(Column) 수를 추적합니다.
+    currentCols: 0,
 
     async init() {
+      // 런타임 시점에 CAFE24API.MALL_ID가 뒤늦게 로드되었다면 한 번 더 갱신
+      if (typeof window.CAFE24API !== 'undefined' && window.CAFE24API.MALL_ID) {
+        CONFIG.mallId = window.CAFE24API.MALL_ID;
+      }
+
       try {
         const res = await fetch(`${CONFIG.sbUrl}/widget_settings?mall_id=eq.${CONFIG.mallId}&select=list_design_type`, {
           headers: { 'apikey': CONFIG.sbKey, 'Authorization': `Bearer ${CONFIG.sbKey}` }
@@ -115,7 +138,6 @@
         this.hijackModal();
       }
 
-      // 💡 화면 리사이즈 시 단(Column) 수를 실시간으로 계산하여 즉시 재배치합니다.
       window.addEventListener('resize', () => {
         let expectedCols = window.innerWidth >= 1024 ? 4 : (window.innerWidth >= 768 ? 3 : 2);
         if (this.allFetchedReviews.length > 0 && this.allFetchedReviews.length < expectedCols) {
@@ -134,7 +156,24 @@
       const selectors = [
         '.xans-board-listpackage', '.xans-board-normalpackage', '.boardList', 'table.boardList', 'table.xans-board-list', '.boardSort', '.xans-board-empty', '#prdReview', '.xans-product-review', '.review_list_item', 'div[id^="ec-product-review"]', '.board-list-wrap', '.xans-board-movement', '.boardAdmin', '.xans-board-admin', '#board_admin', '.xans-board-buttons', '.xans-board-button', '.xans-board-paging', '.ec-base-paginate', '.xans-board-4', '#review-it-widget', '#rit-widget-container', '.rit-list-container'
       ];
-      document.querySelectorAll(selectors.join(', ')).forEach(el => { if (el) el.style.setProperty('display', 'none', 'important'); });
+      document.querySelectorAll(selectors.join(', ')).forEach(el => {
+        if (el) el.style.setProperty('display', 'none', 'important');
+      });
+    },
+
+    restoreCafe24Board() {
+      const selectors = [
+        '.xans-board-listpackage', '.xans-board-normalpackage', '.boardList',
+        'table.boardList', 'table.xans-board-list', '.boardSort',
+        '.xans-board-empty', '#prdReview', '.xans-product-review',
+        '.review_list_item', 'div[id^="ec-product-review"]', '.board-list-wrap',
+        '.xans-board-movement', '.boardAdmin', '.xans-board-admin',
+        '#board_admin', '.xans-board-buttons', '.xans-board-button',
+        '.xans-board-paging', '.ec-base-paginate', '.xans-board-4'
+      ];
+      document.querySelectorAll(selectors.join(', ')).forEach(el => {
+        if (el) el.style.removeProperty('display');
+      });
     },
 
     injectGridCSS() {
@@ -157,7 +196,6 @@
           .rit-list-container { padding:0; }
         }
         
-        /* 💡 1. 헤더 디자인 완벽 원복: 과도한 block 설정을 풀고 본래의 유려한 중앙정렬 룩으로 복구 */
         .rit-universal-header { text-align: center; margin-bottom: 40px; display: flex; flex-direction: column; align-items: center; width: 100%; }
         .rit-universal-title { font-size: 26px; font-weight: 700; color: #18181b; margin: 0 0 10px 0; letter-spacing: -0.5px; font-family: inherit; line-height: 1.2; text-align: center; }
         .rit-universal-subtitle { font-size: 14px; color: #71717a; font-weight: 400; margin: 0; word-break: keep-all; text-align: center; }
@@ -166,7 +204,6 @@
           .rit-universal-subtitle { font-size: 15px; }
         }
 
-        /* --- 대시보드 관련 (기존 유지) --- */
         .rit-dashboard-card { background: #ffffff; border: 1px solid #f0f0f0; border-radius: 16px; padding: 28px 32px; margin-bottom: 35px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02); display: flex; flex-direction: column; gap: 24px; }
         @media (min-width: 1024px) { .rit-dashboard-card { flex-direction: row; align-items: center; justify-content: space-between; } }
         .rit-dash-left { display: flex; flex-direction: column; gap: 15px; flex: 1; }
@@ -189,11 +226,10 @@
         .rit-product-chip-img { width: 22px; height: 22px; border-radius: 4px; object-fit: cover; }
         .rit-product-chip-name { font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-        /* 💡 2. 궁극의 해결책! CSS Flex Column을 이용한 'True Masonry' (Stretching 완벽 차단) */
         .rit-masonry-grid { 
           display: flex !important; 
           flex-direction: row !important;
-          align-items: flex-start !important; /* 상단 정렬로 강제 세로 늘어남 완전 차단 */
+          align-items: flex-start !important;
           width: 100% !important;
           box-sizing: border-box; 
           gap: 12px !important;
@@ -202,7 +238,7 @@
         .rit-masonry-column {
           display: flex !important;
           flex-direction: column !important;
-          flex: 1 !important; /* 아이템이 적어도 텅 비어보이지 않게 꽉 차게 비율 조절 */
+          flex: 1 !important;
           min-width: 0 !important;
           gap: 12px !important;
         }
@@ -240,7 +276,6 @@
         .rit-masonry-desc { font-size: 12px; color: #52525b; line-height: 1.5; margin-bottom: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; text-align: left; }
         .rit-masonry-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #a1a1aa; border-top: 1px solid #f4f4f5; padding-top: 10px; margin-top: auto; }
         
-        /* --- 모달 관련 CSS --- */
         .rit-modal-swiper .swiper-wrapper { display: flex !important; }
         .rit-modal-swiper .swiper-slide { width: 100% !important; flex-shrink: 0 !important; background: #000 !important; }
         .rit-img-side { background: #000 !important; }
@@ -292,11 +327,10 @@
             </div>
           </div>
         </div>
-        <!-- 💡 스켈레톤도 Flex Column 규격에 맞춰 4개로 세팅 (PC 기준) -->
         <div class="rit-masonry-grid" id="rit-masonry-grid">
           ${[1, 2, 3, 4].map(() => `
             <div class="rit-masonry-column">
-                <div class="rit-masonry-item rit-skeleton-box" style="height: 300px !important;"></div>
+              <div class="rit-masonry-item rit-skeleton-box" style="height: 300px !important;"></div>
             </div>
           `).join('')}
         </div>
@@ -383,50 +417,44 @@
       this.isLoading = true;
 
       try {
-        // 💡 [핵심 방어 1] 최초 1회만 Vercel API 호출 (요금제 Limit에 맞춘 데이터 획득 및 캐싱)
         if (!this.masterList) {
           let apiUrl = `https://review-it-tau.vercel.app/api/reviews?mall_id=${CONFIG.mallId}`;
           const res = await fetch(apiUrl);
 
-          // 권한 차단 또는 트래픽 초과 시 (Silent Fail)
+          // 권한 차단 또는 트래픽 초과 시 카페24 기본 게시판 즉시 원복
           if (res.status === 403 || res.status === 429) {
-            console.warn('[REVIEW-IT] 구독 상태 또는 트래픽 한도로 인해 리뷰 게시판 노출이 제한되었습니다.');
-            this.hideConflicts();
+            console.warn(`[REVIEW-IT] 구독 상태 또는 트래픽 한도로 인해 리뷰 게시판 노출이 제한되었습니다. (mall_id: ${CONFIG.mallId})`);
             const container = document.querySelector('.rit-list-container');
             if (container) container.style.setProperty('display', 'none', 'important');
+            this.restoreCafe24Board();
             this.hasMore = false;
             return;
           }
 
           if (!res.ok) throw new Error('API Error');
 
-
           const payload = await res.json();
-
-          // 기존 배열 응답과 현재 API 객체 응답 모두 지원
-          const reviews = Array.isArray(payload)
-            ? payload
-            : payload?.reviews;
+          const reviews = Array.isArray(payload) ? payload : payload?.reviews;
 
           if (!Array.isArray(reviews)) {
             console.error('[REVIEW-IT] 잘못된 API 응답 구조:', payload);
             throw new TypeError('API response does not contain a valid reviews array.');
           }
 
-          // fetchReviews() 내부에서 this.masterList 세팅 직후 대시보드 1회 렌더링
           this.masterList = reviews;
 
+          // 리뷰가 0건일 때도 빈 스켈레톤을 숨기고 카페24 기본 게시판 원복
           if (this.masterList.length === 0) {
+            const container = document.querySelector('.rit-list-container');
+            if (container) container.style.setProperty('display', 'none', 'important');
+            this.restoreCafe24Board();
             this.hasMore = false;
             return;
           }
 
-          // 💡 스크롤 조각(15개)이 아닌 전체 리뷰(masterList) 기준으로 상단 대시보드 최초 1회 렌더링
           this.renderDashboard(this.masterList);
-
         }
 
-        // 💡 [핵심 방어 2] 프론트엔드 자체 페이징 (스크롤 시 DB 부하 원천 차단)
         const offset = this.page * CONFIG.limit;
         const chunk = this.masterList.slice(offset, offset + CONFIG.limit);
 
@@ -442,7 +470,6 @@
 
         if (chunk.length === 0) return;
 
-        // 기존 데이터 가공 로직 동일 유지
         const enrichedData = await Promise.all(chunk.map(async (r) => {
           if (window.ReviewApp) {
             if (!window.ReviewApp.data[r.id]) {
@@ -453,7 +480,7 @@
             }
             let widgetData = window.ReviewApp.data[r.id];
             if (!widgetData.is_parsed && typeof window.ReviewApp._fetchAndSeparateContent === 'function') {
-              const scraped = await window.ReviewApp._fetchAndSeparateContent(r.article_no, r.board_no);
+              const scraped = await window.ReviewApp._fetchAndSeparateContent(r.article_no, r.board_no || '4');
               if (scraped) {
                 widgetData.all_images = (scraped.images && scraped.images.length > 0) ? scraped.images : (r.image_urls && r.image_urls.length > 0 ? r.image_urls : [CONFIG.defaultImg]);
                 widgetData.clean_text_body = stripHtml(scraped.text || r.content || '');
@@ -485,16 +512,17 @@
 
         if (newUnique.length > 0) {
           this.allFetchedReviews = [...this.allFetchedReviews, ...newUnique];
-          // this.renderDashboard(this.allFetchedReviews); <-- 제거 (위에서 masterList로 1회만 실행)
           this.renderGrid();
         }
         this.page++;
       } catch (error) {
         console.error("❌ [REVIEW-IT] 리스트 로드 실패:", error);
+        const container = document.querySelector('.rit-list-container');
+        if (container) container.style.setProperty('display', 'none', 'important');
+        this.restoreCafe24Board();
       } finally {
         setTimeout(() => {
           this.isLoading = false;
-          // 💡 화면이 커서 스크롤 앵커가 아직 뷰포트 안에 있다면 다음 페이지 자동 호출
           const anchor = document.getElementById('rit-scroll-anchor');
           if (anchor && this.hasMore) {
             const rect = anchor.getBoundingClientRect();
@@ -506,7 +534,6 @@
       }
     },
 
-    // 💡 개별 카드의 HTML을 리턴하는 독립된 함수입니다.
     getCardHTML(r) {
       const isValidImage = (src) => {
         if (!src || typeof src !== 'string') return false;
@@ -552,7 +579,7 @@
       const actualProductNo = r.scraped_product_no || r.product_no || '';
       const productLink = actualProductNo ? `/product/detail.html?product_no=${actualProductNo}` : '';
 
-      // ✅ 방어 로직: 상품 번호가 있고, 실제 상품 이미지 또는 상품명이 확인된 경우에만 칩 노출
+      // ✅ 삭제/숨김 상품 방어: 상품 번호가 있고 실제 상품 이미지 또는 상품명이 확인된 경우에만 칩 노출
       const hasValidProduct = Boolean(productLink && (productImg || r.product_name || r.scraped_product_name));
 
       const productChipHtml = hasValidProduct ? `
@@ -563,7 +590,6 @@
           <span class="rit-product-chip-name" style="font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${actualProductName}</span>
         </div>
       ` : '';
-
 
       const rawName = (r.author_name ? r.author_name : (r.writer || '고객')).trim();
       const adminKeywords = ['관리자', 'official', '운영자', 'admin', '대표', '주인장', 'md', '스토어', '스태프', 'staff'];
@@ -610,34 +636,26 @@
       `;
     },
 
-
-    // 💡 핵심 엔진 교체 구역: 브라우저가 아닌 JS가 직접 4개의 기둥을 세우고 아이템을 공평하게 분배합니다.
     renderGrid() {
       const grid = document.getElementById('rit-masonry-grid');
       if (!grid || this.allFetchedReviews.length === 0) return;
 
-      // 1. 현재 화면 크기에 맞는 목표 단(Column) 수를 계산합니다.
       let cols = window.innerWidth >= 1024 ? 4 : (window.innerWidth >= 768 ? 3 : 2);
-
-      // 2. 만약 리뷰 개수가 단 수보다 적다면 (예: 4단인데 리뷰가 3개), 빈칸이 흉하게 생기지 않도록 단 수를 줄입니다.
       if (this.allFetchedReviews.length < cols) cols = this.allFetchedReviews.length;
 
-      // 3. 단 개수만큼 빈 배열(Column)을 준비합니다.
       const columnDOMs = Array.from({ length: cols }, () => []);
 
-      // 4. 리뷰들을 1열, 2열, 3열, 4열... 순서대로 공평하게 던져넣습니다. (Round-Robin)
       this.allFetchedReviews.forEach((r, i) => {
         columnDOMs[i % cols].push(this.getCardHTML(r));
       });
 
-      // 5. 완성된 각 단(Column)을 출력합니다. Flex 특성 상 이 단들은 강제로 똑같은 너비를 나눠 가집니다.
       grid.innerHTML = columnDOMs.map(col => `
         <div class="rit-masonry-column">
           ${col.join('')}
         </div>
       `).join('');
 
-      this.currentCols = cols; // 현재 단 수를 저장하여 불필요한 재렌더링을 막습니다.
+      this.currentCols = cols;
     },
 
     initIntersectionObserver() {

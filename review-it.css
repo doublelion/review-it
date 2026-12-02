@@ -48,10 +48,7 @@
   text-align: left;
 }
 
-.rit-main-swiper .rit-card {
-  width: 100%;
-  height: auto;
-}
+
 
 /* 타이틀 */
 .rit-header-area h2 {
@@ -123,6 +120,20 @@
 /* 슬라이드 간의 트랜지션 효과를 선형(Linear)으로 고정 (자연스러운 흐름의 핵심) */
 .rit-main-swiper .swiper-wrapper {
   transition-timing-function: linear !important;
+}
+/* 스와이퍼 내 모든 카드 높이를 가장 긴 카드에 맞춰 자동 통일 */
+.rit-main-swiper .swiper-wrapper {
+  align-items: stretch !important;
+}
+
+.rit-main-swiper .swiper-slide {
+  height: auto !important;
+  display: flex !important;
+}
+
+.rit-main-swiper .rit-card {
+  width: 100%;
+  height: 100% !important;
 }
 
 .rit-card {
