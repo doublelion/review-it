@@ -1,15 +1,13 @@
-
 /**
  * @Project: Review-It Universal Collector Engine
- * @Version: v1.0.9 (Self-Healing & Zero-Error Update)
- * @Update: 
- *  1. [핵심] 쇼퍼블 버튼 연동을 위한 product_no 추출 유지
- *  2. [데이터 동기화] DB 컬럼 추가에 따른 product_name, product_image 스크래핑 추가
- *  3. [오류 방어] 긁어온 상품명이 리뷰 제목과 동일할 경우 폐기하는 '자가 치유' 로직 적용
+ * @Version: v1.1.0 (Strict Board #4 Isolation Patch)
+ * @Update:
+ *  1. [차단] 타 게시판(101 상품속성/스타일, 1002 커스텀, 6 Q&A 등) 유입 100% 원천 차단
+ *  2. [도메인] 독립 도메인 환경 카페24 Mall ID 역추적 보강
+ *  3. [데이터] product_no, product_name, product_image 추출 및 자가 치유 유지
  */
 
 (function (window) {
-  // 🧹 맥 에디터 쓰레기 태그 및 CSS 정제 함수
   const cleanEditorText = (text) => {
     if (!text) return "";
     return text
@@ -20,7 +18,6 @@
       .replace(/\s+/g, ' ')
       .trim();
   };
-
 
   const getDynamicConfig = () => {
     let cafe24MallId = null;
@@ -33,12 +30,22 @@
       cafe24MallId = EC_SHOP_ID;
     }
 
+    if (!cafe24MallId) {
+      const scripts = document.querySelectorAll('script[src*="cafe24"], link[href*="cafe24"]');
+      for (const el of scripts) {
+        const url = el.src || el.href || '';
+        const match = url.match(/\/\/([a-z0-9_-]+)\.cafe24(?:api)?\.com/i);
+        if (match && match[1] && !['img', 'echosting', 'www', 'm', 'js'].includes(match[1].toLowerCase())) {
+          cafe24MallId = match[1];
+          break;
+        }
+      }
+    }
+
     let host = window.location.hostname;
     let fallbackMallId = host.split('.').filter(part => !['www', 'm', 'cafe24', 'com', 'co', 'kr'].includes(part))[0];
 
     const finalMallId = cafe24MallId || fallbackMallId || 'default_mall';
-
-    console.log("▶ [REVIEW-IT Collector] 현재 완벽히 인식된 Mall ID:", finalMallId);
 
     return {
       sbUrl: 'https://ozxnynnntkjjjhyszbms.supabase.co/rest/v1',
@@ -48,8 +55,6 @@
       defaultImg: 'https://review-it-tau.vercel.app/assets/rit_noimg.jpg'
     };
   };
-
-  const CONFIG = getDynamicConfig();
 
   async function sync() {
     const CONFIG = getDynamicConfig();
@@ -74,9 +79,11 @@
       const htmlText = await response.text();
 
       const parser = new DOMParser();
-      doc = parser.parseFromString(htmlText, 'text/html'); // 값 할당
+      doc = parser.parseFromString(htmlText, 'text/html');
 
       items = doc.querySelectorAll(`
+          .xans-board-listpackage-4 .xans-record-,
+          .xans-board-4 .xans-record-,
           .xans-board-listpackage .xans-record-, 
           .xans-product-review .xans-record-,
           tr[id^="record"], 
@@ -85,24 +92,61 @@
           li.review_list_item
       `);
 
-      console.log(`✅ [REVIEW-IT Collector] 백그라운드 게시판 로드 성공! (${items.length}개 요소 발견)`);
+      console.log(`✅ [REVIEW-IT Collector] 백그라운드 게시판 로드 성공! (${items.length}개 후보 요소 탐색)`);
     } catch (error) {
       console.error("❌ [REVIEW-IT Collector] 백그라운드 게시판 로드 실패:", error);
       return;
     }
 
     items.forEach(el => {
+      // 🛡️ [1차 방어] 상위 DOM 트리에 타 게시판 모듈 클래스(예: xans-board-101, 1002, 6 등)가 있으면 즉시 차단
+      let parentCursor = el;
+      let isOtherBoardModule = false;
+      while (parentCursor && parentCursor !== doc.body) {
+        const cls = parentCursor.className || '';
+        if (typeof cls === 'string' && cls.includes('xans-board-')) {
+          const matches = [...cls.matchAll(/xans-board-(?:listpackage-|list-|product-)?(\d+)\b/g)].map(m => m[1]);
+          if (matches.length > 0 && !matches.includes(CONFIG.targetBoardNo)) {
+            isOtherBoardModule = true;
+            break;
+          }
+        }
+        parentCursor = parentCursor.parentElement;
+      }
+      if (isOtherBoardModule) return;
+
+      // 게시글 상세 링크 탐색
       const link = el.querySelector('a[href*="article_no="], a[href*="/article/"], a[href*="no="]');
       if (!link) return;
 
-      const href = link.getAttribute('href');
-      const articleNoMatch = href.match(/article_no=(\d+)/) || href.match(/\/(\d+)\/?$/) || href.match(/\/(\d+)\/($|\?)/);
-      const articleNo = articleNoMatch ? articleNoMatch[1] : null;
-      if (!articleNo) return;
+      const rawHref = link.getAttribute('href');
+      if (!rawHref || rawHref.startsWith('javascript:')) return;
 
-      // =========================================================
-      // 💡 [핵심 순서 변경] 리뷰 제목을 가장 먼저 가져옵니다 (방어막 용도)
-      // =========================================================
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(rawHref, window.location.origin);
+      } catch (e) {
+        return;
+      }
+
+      // 🛡️ [2차 핵심 방어] 링크 내 board_no와 article_no 정밀 검증
+      const decodedPathname = decodeURIComponent(parsedUrl.pathname);
+      let detectedBoardNo = parsedUrl.searchParams.get('board_no');
+      let articleNo = parsedUrl.searchParams.get('article_no') || parsedUrl.searchParams.get('no');
+
+      // 카페24 SEO URL 규격(/article/게시판슬러그/{board_no}/{article_no}/) 판별
+      const seoMatch = decodedPathname.match(/\/article\/[^/]+\/(\d+)\/(\d+)(?:\/|$)/i);
+      if (seoMatch) {
+        detectedBoardNo = seoMatch[1];
+        articleNo = seoMatch[2];
+      }
+
+      // 게시판 번호가 정확히 '4'가 아니거나(101, 1002 등 차단), 글 번호가 없으면 수집 제외
+      if (detectedBoardNo !== CONFIG.targetBoardNo || !articleNo) {
+        return;
+      }
+
+      // 리뷰 제목 추출
       let subjectEl = el.querySelector('.subject, .title, .board_title, .td_subject');
       let targetText = link ? link.innerText : (subjectEl ? subjectEl.innerText : "");
       let cleanSubject = "포토 리뷰입니다.";
@@ -112,14 +156,14 @@
         temp = temp.replace(/\s+/g, ' ').trim();
 
         if (temp.length > 0) {
-          cleanSubject = temp;
+          cleanSubject = cleanEditorText(temp);
           if (cleanSubject.length > 25) {
             cleanSubject = cleanSubject.substring(0, 25) + '...';
           }
         }
       }
 
-      // 💡 1. 상품 번호(product_no) 추출
+      // 1. 상품 번호(product_no) 추출
       let extractedProductNo = null;
       const productLink = el.querySelector('a[href*="product_no="]');
       if (productLink) {
@@ -127,22 +171,19 @@
         if (pMatch) extractedProductNo = pMatch[1];
       }
 
-      // 💡 2. 상품명(product_name) 추출 및 자가 치유(방어) 로직
+      // 2. 상품명(product_name) 추출 및 방어 로직
       let extractedProductName = null;
       const pNameEl = el.querySelector('.typeProduct a, td.product a, .product-name, .prd-name, .product_name');
 
       if (pNameEl) {
         let tempName = pNameEl.innerText.replace(/\n/g, '').trim();
-
-        // 🔥 [방어막 작동] 상품명이라고 긁어온 게 리뷰 제목이랑 다를 때만 진짜 상품명으로 인정!
         if (tempName !== cleanSubject && !tempName.includes(cleanSubject.replace('...', ''))) {
           extractedProductName = tempName;
-        } else {
-          console.log(`🛡️ [방어] 상품명이 아닌 리뷰 제목을 감지하여 차단했습니다: ${tempName}`);
         }
       }
 
-      let authorNameEl = el.querySelector('.writer, .name, td.name, span.name, .td_name'); let cleanWriter = "고객";
+      let authorNameEl = el.querySelector('.writer, .name, td.name, span.name, .td_name');
+      let cleanWriter = "고객";
       if (authorNameEl) {
         let clone = authorNameEl.cloneNode(true);
         let hidden = clone.querySelector('.displaynone');
@@ -156,13 +197,11 @@
       let reviewImg = el.querySelector('img[src*="/board/"]:not([src*="icon"])');
       let productImg = el.querySelector('.typeProduct img, td.thumb img, .product-img img, img[src*="/product/"]:not([src*="icon"])');
 
-
-
       if (!reviewImg && !productImg) {
         productImg = el.querySelector('.typeProduct img, .xans-board-product img, .xans-board-product-4 img');
       }
 
-      // 💡 3. 상품 이미지(product_image) 전용 추출 로직
+      // 3. 상품 이미지(product_image) 추출
       let extractedProductImg = null;
       if (productImg && productImg.getAttribute('src')) {
         let src = productImg.getAttribute('src');
@@ -177,12 +216,9 @@
         thumbUrl = productImg.getAttribute('src');
       }
 
-      // 리뷰 내 이미지가 스팸/아이콘이거나 아예 없을 때, 
-      // 1순위: 상품 이미지 적용 -> 2순위: 데모 이미지 적용
       if (!thumbUrl || thumbUrl.match(/star|icon|btn|logo|dummy|ec2-common|echosting|thumb\/75x75|rating|댓글/i)) {
         thumbUrl = extractedProductImg ? extractedProductImg : CONFIG.defaultImg;
       }
-
 
       if (thumbUrl.startsWith('//')) {
         thumbUrl = 'https:' + thumbUrl;
@@ -207,10 +243,8 @@
         author_name: cleanWriter || '고객',
         stars: extractedStar,
         image_urls: thumbUrl ? [thumbUrl] : []
-        // 💡 is_visible 줄을 완전히 삭제합니다.
       };
 
-      // 💡 새롭게 추출한 데이터들을 Supabase 컬럼에 맞게 추가
       if (extractedProductNo) reviewData.product_no = extractedProductNo;
       if (extractedProductName) reviewData.product_name = extractedProductName;
       if (extractedProductImg) reviewData.product_image = extractedProductImg;
@@ -218,7 +252,10 @@
       payload.push(reviewData);
     });
 
-    if (payload.length === 0) return;
+    if (payload.length === 0) {
+      localStorage.setItem('rit_last_sync', new Date().getTime().toString());
+      return;
+    }
 
     const uniqueMap = new Map();
     payload.forEach(item => {
@@ -229,10 +266,7 @@
     if (limitedPayload.length === 0) return;
 
     try {
-      // 💡 [PGRST102 에러 방어] 1. 배열 내 모든 객체의 Key를 하나로 끌어모읍니다.
       const allKeys = [...new Set(limitedPayload.flatMap(Object.keys))];
-
-      // 💡 [PGRST102 에러 방어] 2. 비어있는 Key 자리에 null을 채워 모든 객체의 모양을 똑같이 맞춥니다.
       const normalizedPayload = limitedPayload.map(review => {
         const normalized = {};
         allKeys.forEach(key => {
@@ -241,7 +275,6 @@
         return normalized;
       });
 
-      // 💡 [최적화] 이전처럼 DB 직통 경로를 유지하되, upsert를 통해 무결성 확보
       const res = await fetch(`${CONFIG.sbUrl}/reviews?on_conflict=mall_id,article_no`, {
         method: 'POST',
         headers: {
@@ -250,11 +283,11 @@
           'Content-Type': 'application/json',
           'Prefer': 'resolution=merge-duplicates'
         },
-        body: JSON.stringify(normalizedPayload) // <--- 정규화된 페이로드로 교체!
+        body: JSON.stringify(normalizedPayload)
       });
 
       if (res.ok) {
-        console.log(`✅ [REVIEW-IT Collector] 동기화 완료 (${limitedPayload.length}건) - 오류 방어막 가동 중`);
+        console.log(`✅ [REVIEW-IT Collector] 동기화 완료 (${limitedPayload.length}건)`);
         localStorage.setItem('rit_last_sync', new Date().getTime().toString());
       } else {
         console.error("❌ 데이터 전송 실패:", await res.text());
