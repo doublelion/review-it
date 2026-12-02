@@ -508,50 +508,28 @@
 
     // 💡 개별 카드의 HTML을 리턴하는 독립된 함수입니다.
     getCardHTML(r) {
-      // ==================================================
-      // 이미지 유효성 검사 (리스트 엔진용 강력 차단)
-      // ==================================================
       const isValidImage = (src) => {
         if (!src || typeof src !== 'string') return false;
         const val = src.trim();
         if (!val || val === 'null' || val === 'undefined' || val === '[object Object]') return false;
-
-        // 더미 및 기본 이미지 원천 차단
         if (val.includes('rit_noimg.jpg')) return false;
         const spamRegex = /star|icon|btn|logo|dummy|ec2-common|star_fill|star_empty|rating|clear/i;
         if (spamRegex.test(val)) return false;
-
         return true;
       };
 
-      // ==      // ==================================================
       // 1순위 : 리뷰 첨부 이미지
-      // ==================================================
       const reviewImg = Array.isArray(r.all_images) ? r.all_images.find(isValidImage) : null;
 
-      // ==================================================
-      // 2순위 : 상품 이미지 (카페24 저화질 /tiny/, /small/, /medium/ -> 고화질 /big/ 자동 업그레이드)
-      // ==================================================
-      const rawProductImg = [
-        r.scraped_product_img,
-        r.product_image,
-        r.product_img
-      ].find(isValidImage) || null;
-
-      // ==================================================
       // 2순위 : 상품 이미지 (DB 정식 API 이미지 최우선 -> 스크래핑 이미지 폴백)
-      // ==================================================
       const productImg = [
         r.product_image,
         r.product_img,
         r.scraped_product_img
       ].find(isValidImage) || null;
 
-      // ==================================================
-      // 3순위 : 최종 썸네일 (최후의 보루)
-      // ==================================================
+      // 3순위 : 최종 썸네일
       const thumb = reviewImg || productImg || CONFIG.defaultImg;
-
 
       const cleanContent = r.clean_text_body || '내용이 없습니다.';
       const avgScore = r.product_avg_score || r.stars || 5;
@@ -574,7 +552,6 @@
       const actualProductNo = r.scraped_product_no || r.product_no || '';
       const productLink = actualProductNo ? `/product/detail.html?product_no=${actualProductNo}` : '';
 
-      // 상품 칩에도 유효한 상품 이미지(productImg) 적용
       const productChipHtml = `
         <div class="rit-product-chip" 
              ${productLink ? `onclick="event.stopPropagation(); window.location.href='${productLink}';"` : ''} 
@@ -585,9 +562,7 @@
       `;
 
       const rawName = (r.author_name ? r.author_name : (r.writer || '고객')).trim();
-
       const adminKeywords = ['관리자', 'official', '운영자', 'admin', '대표', '주인장', 'md', '스토어', '스태프', 'staff'];
-
       const isMallOwner = (CONFIG.mallName && (rawName === CONFIG.mallName.trim() || rawName.includes(CONFIG.mallName)))
         || adminKeywords.some(k => rawName.toLowerCase().includes(k.toLowerCase()));
 
@@ -607,13 +582,9 @@
       return `
         <div class="rit-masonry-item" onclick="if(window.ReviewApp) window.ReviewApp.openModal('${r.id}')">
           <div style="position: relative; width: 100%; overflow: hidden; background: rgba(0,0,0,0.02);">
-            <img src="${thumb}" class="rit-masonry-img" loading="lazy"
-                 onerror="this.onerror=null; this.src='${productImg || CONFIG.defaultImg}';">
+            <img src="${thumb}" class="rit-masonry-img" loading="lazy" onerror="this.onerror=null; this.src='${productImg || CONFIG.defaultImg}';">
             ${verifiedBadgeHtml}
           </div>
-
-          </div>
-
           <div class="rit-masonry-info">
             <div style="display:flex; align-items:center; gap:5px; margin-bottom:8px; font-size:11px; font-weight:700; color:#52525b;">
                <span style="color:#fbbf24;">★</span>
@@ -634,6 +605,7 @@
         </div>
       `;
     },
+
 
     // 💡 핵심 엔진 교체 구역: 브라우저가 아닌 JS가 직접 4개의 기둥을 세우고 아이템을 공평하게 분배합니다.
     renderGrid() {
