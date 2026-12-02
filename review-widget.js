@@ -7,19 +7,25 @@
   console.log('%c[REVIEW-IT]%c Universal Widget Loaded', 'color:#3b82f6; font-weight:bold;', 'color:#FE535C;');
 
   const currentPath = window.location.pathname.toLowerCase();
-  const currentSearch = window.location.search.toLowerCase();
+  const decodedPath = decodeURIComponent(window.location.pathname).toLowerCase();
   const urlParams = new URLSearchParams(window.location.search);
+  const boardNo = urlParams.get('board_no');
 
   const isProductDetailPage = currentPath.includes('/product/detail.html');
   const isBoardReadPage = currentPath.includes('/board/product/read.html') || urlParams.has('no') || urlParams.has('article_no');
   const isWriteOrModify = currentPath.includes('write.html') || currentPath.includes('modify.html');
 
   const isBlockedPage = isProductDetailPage || isBoardReadPage || isWriteOrModify;
-  const isBoardPage = currentPath.includes('/board/') || currentPath.includes('상품-사용후기');
+  const isBoardPage = decodedPath.includes('/board/') || decodedPath.includes('상품-사용후기');
   const isReadOrWrite = currentPath.includes('read.html') || currentPath.includes('write.html') || currentPath.includes('modify.html') || urlParams.has('no') || urlParams.has('article_no');
 
   if (isBoardPage) {
-    const isReviewList = currentPath.includes('/board/product/list') || currentPath.includes('상품-사용후기') || (currentSearch.includes('board_no=4') || currentPath.includes('/4/'));
+    // 1. 일반 URL: /board/product/list... 이면서 board_no가 정확히 '4'일 때만
+    const isStandardReviewBoard = currentPath.includes('/board/product/list') && boardNo === '4';
+    // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
+    const isSeoReviewBoard = /^\/board\/[^/]+\/4(\/|$)/.test(decodedPath) && (!boardNo || boardNo === '4');
+
+    const isReviewList = isStandardReviewBoard || isSeoReviewBoard;
 
     if (isReviewList && !isReadOrWrite) {
       if (!document.getElementById('rit-list-script')) {

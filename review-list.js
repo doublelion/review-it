@@ -46,9 +46,10 @@
 
   const env = getDynamicConfig();
 
-  const currentPath = window.location.pathname.toLowerCase();
-  const currentSearch = window.location.search.toLowerCase();
+    const currentPath = window.location.pathname.toLowerCase();
+  const decodedPath = decodeURIComponent(window.location.pathname).toLowerCase();
   const urlParams = new URLSearchParams(window.location.search);
+  const boardNo = urlParams.get('board_no');
 
   const isBlockedReadPage = currentPath.includes('/board/product/read.html') || urlParams.has('article_no') || urlParams.has('no');
   const isBlockedDetailPage = currentPath.includes('/product/detail.html');
@@ -68,9 +69,15 @@
     return;
   }
 
-  const isReviewBoardPage = currentPath.includes('/board/product/list') || currentPath.includes('상품-사용후기') || (currentPath.includes('/board/') && (currentSearch.includes('board_no=4') || currentPath.includes('/4/')));
+  // 1. 일반 URL: /board/product/list... 이면서 board_no가 정확히 '4'일 때만
+  const isStandardReviewBoard = currentPath.includes('/board/product/list') && boardNo === '4';
+  // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
+  const isSeoReviewBoard = /^\/board\/[^/]+\/4(\/|$)/.test(decodedPath) && (!boardNo || boardNo === '4');
+
+  const isReviewBoardPage = isStandardReviewBoard || isSeoReviewBoard;
 
   if (!isReviewBoardPage) return;
+
 
 
   // limit을 24로 변경
