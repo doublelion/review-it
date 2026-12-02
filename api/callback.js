@@ -12,6 +12,12 @@ const CAFE24_API_VERSION = '2026-03-01';
 
 module.exports = async (req, res) => {
   try {
+    // ✅ 카페24 OAuth 인증 단계에서 에러를 내려보낸 경우 즉시 확인
+    if (req.query.error) {
+      console.error('❌ 카페24 OAuth 인증 거부:', req.query);
+      return res.status(400).send(`카페24 인증 오류: ${req.query.error} (${req.query.error_description || '상세 사유 없음'})`);
+    }
+
     const code = req.query.code;
     const mall_id = req.query.mall_id || req.query.state;
 
