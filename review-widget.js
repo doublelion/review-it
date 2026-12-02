@@ -21,8 +21,7 @@
 
   if (isBoardPage) {
     // 1. 일반 URL: /board/product/list... 이면서 board_no가 정확히 '4'일 때만
-    const isStandardReviewBoard = currentPath.includes('/board/product/list') && boardNo === '4';
-    // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
+    const isStandardReviewBoard = currentPath.includes('/board/product/list') && (!boardNo || boardNo === '4');    // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
     const isSeoReviewBoard = /^\/board\/[^/]+\/4(\/|$)/.test(decodedPath) && (!boardNo || boardNo === '4');
 
     const isReviewList = isStandardReviewBoard || isSeoReviewBoard;
