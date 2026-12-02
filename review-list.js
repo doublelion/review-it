@@ -46,7 +46,7 @@
 
   const env = getDynamicConfig();
 
-    const currentPath = window.location.pathname.toLowerCase();
+  const currentPath = window.location.pathname.toLowerCase();
   const decodedPath = decodeURIComponent(window.location.pathname).toLowerCase();
   const urlParams = new URLSearchParams(window.location.search);
   const boardNo = urlParams.get('board_no');
@@ -524,19 +524,23 @@
         return true;
       };
 
-      // ==================================================
+      // ==      // ==================================================
       // 1순위 : 리뷰 첨부 이미지
       // ==================================================
       const reviewImg = Array.isArray(r.all_images) ? r.all_images.find(isValidImage) : null;
 
       // ==================================================
-      // 2순위 : 상품 이미지
+      // 2순위 : 상품 이미지 (카페24 저화질 /tiny/, /small/, /medium/ -> 고화질 /big/ 자동 업그레이드)
       // ==================================================
-      const productImg = [
+      const rawProductImg = [
         r.scraped_product_img,
         r.product_image,
         r.product_img
       ].find(isValidImage) || null;
+
+      const productImg = rawProductImg
+        ? rawProductImg.replace(/\/web\/product\/(tiny|small|medium)\//i, '/web/product/big/')
+        : null;
 
       // ==================================================
       // 3순위 : 최종 썸네일 (최후의 보루)
@@ -596,10 +600,13 @@
 
       return `
         <div class="rit-masonry-item" onclick="if(window.ReviewApp) window.ReviewApp.openModal('${r.id}')">
-          <div style="position: relative; width: 100%; overflow: hidden; background: rgba(0,0,0,0.02);">
-            <img src="${thumb}" class="rit-masonry-img" loading="lazy" onerror="this.onerror=null; this.src='${productImg || CONFIG.defaultImg}'">
+                    <div style="position: relative; width: 100%; overflow: hidden; background: rgba(0,0,0,0.02);">
+            <img src="${thumb}" class="rit-masonry-img" loading="lazy"
+                 data-fallback="${rawProductImg || CONFIG.defaultImg}"
+                 onerror="if(this.src !== this.dataset.fallback){ this.src = this.dataset.fallback; } else { this.onerror=null; this.src='${CONFIG.defaultImg}'; }">
             ${verifiedBadgeHtml}
           </div>
+
           <div class="rit-masonry-info">
             <div style="display:flex; align-items:center; gap:5px; margin-bottom:8px; font-size:11px; font-weight:700; color:#52525b;">
                <span style="color:#fbbf24;">★</span>
