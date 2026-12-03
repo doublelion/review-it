@@ -781,7 +781,8 @@
       const cleanMall = (CONFIG.MALL_NAME || CONFIG.mallName || '').trim().toLowerCase();
       const cleanRaw = rawName.toLowerCase();
       const isMallOwner = (cleanMall && cleanRaw.length >= 2 && (cleanRaw.includes(cleanMall) || cleanMall.includes(cleanRaw)))
-        || adminKeywords.some(k => cleanRaw.includes(k.toLowerCase()));
+        || CONFIG.ADMIN_KEYWORDS.some(k => cleanRaw.includes(k.toLowerCase()));
+
 
 
       const displayName = isMallOwner ? rawName : this.maskName(rawName);
