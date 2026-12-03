@@ -697,8 +697,11 @@
 
       const rawName = (r.author_name ? r.author_name : (r.writer || '고객')).trim();
       const adminKeywords = ['관리자', 'official', '운영자', 'admin', '대표', '주인장', 'md', '스토어', '스태프', 'staff'];
-      const isMallOwner = (CONFIG.mallName && (rawName === CONFIG.mallName.trim() || rawName.includes(CONFIG.mallName)))
-        || adminKeywords.some(k => rawName.toLowerCase().includes(k.toLowerCase()));
+      const cleanMall = (CONFIG.MALL_NAME || CONFIG.mallName || '').trim().toLowerCase();
+      const cleanRaw = rawName.toLowerCase();
+      const isMallOwner = (cleanMall && cleanRaw.length >= 2 && (cleanRaw.includes(cleanMall) || cleanMall.includes(cleanRaw)))
+        || adminKeywords.some(k => cleanRaw.includes(k.toLowerCase()));
+
 
       let displayName = rawName;
       if (!isMallOwner && window.ReviewApp && typeof window.ReviewApp.maskName === 'function') {

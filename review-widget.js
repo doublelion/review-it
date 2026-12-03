@@ -346,14 +346,29 @@
             if (dateMatch) extractedDate = dateMatch[0].replace(/\s/g, '').replace(/[\./]/g, '-');
           }
 
-          const writerEl = readArea.querySelector('.description .name, .head .name, .xans-board-read .name, .xans-board-read .writer, .boardView .name, td.writer, .etcArea .name');
+          let writerEl = readArea.querySelector('.description .name, .head .name, .xans-board-read .name, .xans-board-read .writer, .boardView .name, td.writer, .etcArea .name');
+
+          // ✅ 클래스 없는 기본 테이블 구조(<th>작성자</th><td>...</td>) 대응
+          if (!writerEl) {
+            const thList = readArea.querySelectorAll('th');
+            for (const th of thList) {
+              if (/작성자|글쓴이|writer/i.test(th.textContent)) {
+                writerEl = th.nextElementSibling;
+                break;
+              }
+            }
+          }
+
           if (writerEl) {
             const clone = writerEl.cloneNode(true);
             clone.querySelectorAll('.displaynone').forEach(el => el.remove());
 
-            let nameText = clone.innerText.replace(/\(ip:.*\)/gi, '').trim();
+            // (ip:...) 및 관리자 화면에서 붙는 (아이디) 괄호 제거 → "SEREIN(ecudemo412143)" → "SEREIN"
+            let nameText = clone.innerText
+              .replace(/\(ip:.*?\)/gi, '')
+              .replace(/\([^)]*\)/g, '')
+              .trim();
 
-            // ✅ 텍스트가 비어있을 때 관리자 아이콘 이미지(img) 감지
             if (!nameText) {
               const adminImg = clone.querySelector('img');
               if (adminImg) {
@@ -763,10 +778,11 @@
 
       const rawName = (d.author_name ? d.author_name : (d.writer || '고객')).trim();
 
-      const isMallOwner = (CONFIG.MALL_NAME && (
-        rawName === CONFIG.MALL_NAME.trim() ||
-        rawName.includes(CONFIG.MALL_NAME)
-      )) || CONFIG.ADMIN_KEYWORDS.some(k => rawName.toLowerCase().includes(k.toLowerCase()));
+      const cleanMall = (CONFIG.MALL_NAME || CONFIG.mallName || '').trim().toLowerCase();
+      const cleanRaw = rawName.toLowerCase();
+      const isMallOwner = (cleanMall && cleanRaw.length >= 2 && (cleanRaw.includes(cleanMall) || cleanMall.includes(cleanRaw)))
+        || adminKeywords.some(k => cleanRaw.includes(k.toLowerCase()));
+
 
       const displayName = isMallOwner ? rawName : this.maskName(rawName);
       const avgScore = d.product_avg_score || d.stars || 5;
