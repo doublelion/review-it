@@ -114,6 +114,7 @@
     renderedIds: new Set(),
     allFetchedReviews: [],
     currentCols: 0,
+    writeBtnInfo: null, // ✅ 추가: 추출된 글쓰기 버튼 정보 저장
 
     async init() {
       // 런타임 시점에 CAFE24API.MALL_ID가 뒤늦게 로드되었다면 한 번 더 갱신
@@ -129,6 +130,7 @@
         if (data && data.length > 0 && data[0].list_design_type === 'cafe24') return;
       } catch (e) { }
 
+      this.extractWriteButton(); // ✅ 추가: hideConflicts() 실행 전에 글쓰기 버튼 먼저 추출
       this.hideConflicts();
       this.injectGridCSS();
       this.createLayout();
@@ -210,6 +212,29 @@
           });
         }
       });
+    },
+
+    extractWriteButton() {
+      const candidates = document.querySelectorAll(
+        '.xans-board-button a[href*="write.html"], .xans-board-buttons a[href*="write.html"], .xans-board-listpackage a[href*="write.html"], #contents a[href*="/board/product/write.html"]'
+      );
+
+      for (const btn of candidates) {
+        // 카페24 권한 제어(.displaynone)로 숨겨진 버튼은 제외
+        if (btn.closest('.displaynone')) continue;
+        const style = window.getComputedStyle(btn);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+
+        const href = btn.getAttribute('href');
+        const onclick = btn.getAttribute('onclick');
+        if (href && href !== '#none') {
+          this.writeBtnInfo = {
+            href,
+            onclick: onclick || ''
+          };
+          break;
+        }
+      }
     },
 
     hideConflicts() {
@@ -368,10 +393,23 @@
       const container = document.createElement('div');
       container.className = 'rit-list-container';
 
+      const safeOnclick = this.writeBtnInfo?.onclick
+        ? `onclick="${this.writeBtnInfo.onclick.replace(/"/g, '&quot;')}"`
+        : '';
+
+      const writeBtnHtml = this.writeBtnInfo ? `
+        <div class="rit-header-actions">
+          <a href="${this.writeBtnInfo.href}" ${safeOnclick} class="rit-btn-write">
+            리뷰 작성하기
+          </a>
+        </div>
+      ` : '';
+
       container.innerHTML = `
         <div class="rit-universal-header">
           <h2 class="rit-universal-title">Product Reviews</h2>
           <p class="rit-universal-subtitle">고객님들이 직접 남겨주신 생생한 후기를 확인해보세요.</p>
+          ${writeBtnHtml}
         </div>
         <div id="rit-dashboard-area">
           <div class="rit-dash-skeleton">
@@ -398,6 +436,7 @@
       `;
       wrapper.appendChild(container);
     },
+
 
     renderDashboard(reviews) {
       const dashArea = document.getElementById('rit-dashboard-area');
