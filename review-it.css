@@ -74,7 +74,8 @@
     /* PC 환경: JS에서 넘겨준 --pc-cols 변수 사용 (기본 5) */
     grid-template-columns: repeat(var(--pc-cols, 5), 1fr) !important;
     gap: 20px;
-    max-width: 1260px; /* 위젯 최대 너비 통일 */
+    max-width: 1260px;
+    /* 위젯 최대 너비 통일 */
   }
 
   #review-it-widget {
@@ -109,18 +110,25 @@
   /* filter: invert(85%) sepia(85%) saturate(1000%) hue-rotate(355deg) brightness(105%) contrast(105%); */
 }
 
-/* Swiper 컨테이너 초기화 */
+/* Swiper 컨테이너 초기화 (하단 그림자 잘림 방지) */
 .rit-main-swiper {
   width: 100%;
-  padding: 20px 0;
+  padding-top: 16px !important;
+  padding-bottom: 28px !important;
   overflow: hidden;
-  /* 영역 밖 슬라이드 숨김 */
 }
+
+.rit-main-swiper .swiper-wrapper,
+.rit-main-swiper .swiper-slide {
+  overflow: visible !important;
+}
+
 
 /* 슬라이드 간의 트랜지션 효과를 선형(Linear)으로 고정 (자연스러운 흐름의 핵심) */
 .rit-main-swiper .swiper-wrapper {
   transition-timing-function: linear !important;
 }
+
 /* 스와이퍼 내 모든 카드 높이를 가장 긴 카드에 맞춰 자동 통일 */
 .rit-main-swiper .swiper-wrapper {
   align-items: stretch !important;
@@ -353,7 +361,7 @@
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
   text-transform: uppercase;
   word-break: keep-all;
-  overflow-wrap:break-word;
+  overflow-wrap: break-word;
 
   /* 로고 느낌 */
   border-left: 1px solid rgba(255, 255, 255, 0.2);
@@ -641,7 +649,7 @@
     padding-left: 16px;
     padding-right: 16px;
     /* 해결: 관리자가 입력한 --mo-cols 값을 그대로 반영 */
-    grid-template-columns: repeat(var(--mo-cols, 2), 1fr) !important; 
+    grid-template-columns: repeat(var(--mo-cols, 2), 1fr) !important;
   }
 
   /* 1. 모달 전체 높이 설정 */
@@ -1156,6 +1164,7 @@
   .rit-main-grid-layout .rit-skeleton-card:nth-child(n+3) {
     display: none !important;
   }
+
   #review-it-widget {
     padding: 50px 0;
   }
@@ -1186,4 +1195,10 @@ body.rit-hide-default-back #contents .xans-layout-mobileaction.RTMB,
 
 .rit-header-actions {
   margin-top: 1rem;
+}
+
+/* 좌우 자연스럽게 처리 */
+.path-index.page-index #review-it-widget .rit-main-swiper {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 4%, black 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, black 4%, black 96%, transparent 100%);
 }
