@@ -454,11 +454,13 @@
             if (elToRemove) elToRemove.remove();
             return;
           }
-          let finalSrc = src.replace(/\/(tiny|small|medium)\//gi, '/big/');
+          // ✅ /big/ 강제 치환 제거 (404 콘솔 에러 방지)
+          let finalSrc = src.trim();
           finalSrc = finalSrc.startsWith('//') ? 'https:' + finalSrc : (finalSrc.startsWith('/') ? window.location.origin + finalSrc : finalSrc);
           if (!uniqueSet.has(finalSrc)) { uniqueSet.add(finalSrc); extractedImages.push(finalSrc); }
           if (elToRemove) elToRemove.remove();
         };
+
 
         if (contentArea) {
           contentArea.querySelectorAll('img').forEach(img => {
@@ -763,9 +765,9 @@
       // 2순위 : 상품 이미지 (칩에서 정상 노출되는 데이터 최우선 탐색)
       // ==================================================
       const productImg = [
-        d.scraped_product_img,
-        d.product_image,
-        d.product_img
+        d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
+        d.product_img,
+        d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
       ].find(isValidImage) || null;
 
       // ==================================================
@@ -887,11 +889,11 @@
         d.is_parsed = true;
       }
 
-      const productImg =
-        d.scraped_product_img ||
-        d.product_image ||
-        d.product_img ||
-        null;
+      const productImg = [
+        d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
+        d.product_img,
+        d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
+      ].find(isValidImage) || null;
 
       const reviewImages = Array.isArray(d.all_images)
         ? d.all_images.filter(img =>
@@ -1016,9 +1018,9 @@
           // 💡 1순위: 유효한 상품 이미지 탐색
 
           const productImg = [
-            d.scraped_product_img,
-            d.product_image,
-            d.product_img
+            d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
+            d.product_img,
+            d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
           ].find(isValidImage) || null;
 
           // 💡 2순위: 유효한 리뷰 첨부 이미지 탐색
