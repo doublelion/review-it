@@ -275,7 +275,10 @@
       style.id = 'rit-list-grid-css';
       style.innerHTML = `
         #review-it-widget, #rit-widget-container { display: none !important; }
-        
+        .rit-header-actions { margin-top: 18px; display: flex; justify-content: center; }
+        .rit-btn-write { display: inline-flex; align-items: center; justify-content: center; padding: 10px 22px; background: #18181b; color: #ffffff !important; font-size: 13px; font-weight: 600; border-radius: 8px; text-decoration: none !important; transition: background 0.2s, transform 0.15s; }
+        .rit-btn-write:hover { background: #3f3f46; transform: translateY(-1px); }
+
         .rit-list-container { width: 100%; max-width: 1200px; margin: 30px auto 60px; box-sizing: border-box; }
         @media (max-width: 767px) {
           .rit-list-container { padding:0; }

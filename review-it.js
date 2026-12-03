@@ -182,16 +182,31 @@
         }
       }
 
-      let authorNameEl = el.querySelector('.writer, .name, td.name, span.name, .td_name');
-      let cleanWriter = "고객";
+      let authorNameEl = el.querySelector('.writer, .name, td.name, span.name, .td_name, td.writer');
+      let cleanWriter = null;
       if (authorNameEl) {
         let clone = authorNameEl.cloneNode(true);
-        let hidden = clone.querySelector('.displaynone');
-        if (hidden) hidden.remove();
+        clone.querySelectorAll('.displaynone').forEach(h => h.remove());
 
         let tempName = clone.innerText.replace(/\(ip:.*\)/gi, '').trim();
+
+        // ✅ 텍스트가 없을 때 관리자 아이콘 이미지 감지
+        if (!tempName) {
+          const adminImg = clone.querySelector('img');
+          if (adminImg) {
+            const alt = (adminImg.getAttribute('alt') || '').trim();
+            const src = (adminImg.getAttribute('src') || '').toLowerCase();
+            if (alt && !/등급|레벨|icon/i.test(alt)) {
+              tempName = alt;
+            } else if (/admin|staff|master|manager|ico_admin|operator/i.test(src)) {
+              tempName = '관리자';
+            }
+          }
+        }
+
         if (tempName) cleanWriter = tempName;
       }
+
 
       let thumbUrl = CONFIG.defaultImg;
       let reviewImg = el.querySelector('img[src*="/board/"]:not([src*="icon"])');
@@ -239,11 +254,16 @@
         board_no: CONFIG.targetBoardNo,
         subject: cleanSubject,
         content: "본문을 불러오는 중입니다...",
-        writer: cleanWriter || '고객',
-        author_name: cleanWriter || '고객',
         stars: extractedStar,
         image_urls: thumbUrl ? [thumbUrl] : []
       };
+
+      // ✅ 작성자가 정상 추출된 경우에만 DB 반영
+      if (cleanWriter) {
+        reviewData.writer = cleanWriter;
+        reviewData.author_name = cleanWriter;
+      }
+
 
       if (extractedProductNo) reviewData.product_no = extractedProductNo;
       if (extractedProductName) reviewData.product_name = extractedProductName;

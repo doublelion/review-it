@@ -83,7 +83,9 @@ export default async function handler(req, res) {
       product_name: productName,
       product_image: productImage,
       member_id: article.member_id || 'guest',
-      writer: article.writer || '고객',
+      writer: article.writer || article.nick_name || '고객',
+      author_name: article.writer || article.nick_name || '고객',
+
       author_name: article.writer || '고객',
       subject: article.subject || '포토 리뷰입니다.',
       content: article.content || '',

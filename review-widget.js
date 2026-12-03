@@ -346,13 +346,30 @@
             if (dateMatch) extractedDate = dateMatch[0].replace(/\s/g, '').replace(/[\./]/g, '-');
           }
 
-          const writerEl = readArea.querySelector('.description .name, .head .name, .xans-board-read .name, .xans-board-read .writer, .boardView .name');
+          const writerEl = readArea.querySelector('.description .name, .head .name, .xans-board-read .name, .xans-board-read .writer, .boardView .name, td.writer, .etcArea .name');
           if (writerEl) {
             const clone = writerEl.cloneNode(true);
-            const hidden = clone.querySelector('.displaynone');
-            if (hidden) hidden.remove();
-            extractedWriter = clone.innerText.replace(/\(ip:.*\)/gi, '').trim();
+            clone.querySelectorAll('.displaynone').forEach(el => el.remove());
+
+            let nameText = clone.innerText.replace(/\(ip:.*\)/gi, '').trim();
+
+            // ✅ 텍스트가 비어있을 때 관리자 아이콘 이미지(img) 감지
+            if (!nameText) {
+              const adminImg = clone.querySelector('img');
+              if (adminImg) {
+                const alt = (adminImg.getAttribute('alt') || '').trim();
+                const src = (adminImg.getAttribute('src') || '').toLowerCase();
+                if (alt && !/등급|레벨|icon/i.test(alt)) {
+                  nameText = alt;
+                } else if (/admin|staff|master|manager|ico_admin|operator/i.test(src)) {
+                  nameText = CONFIG.MALL_NAME || '관리자';
+                }
+              }
+            }
+
+            if (nameText) extractedWriter = nameText;
           }
+
         }
 
         let extractedProductNo = null;
@@ -580,15 +597,15 @@
         }
 
       ${isGrid
-            ? `<div class="rit-main-grid-layout" style="--pc-cols: ${pcCols}; --mo-cols: ${Math.floor(moCols)};">
+          ? `<div class="rit-main-grid-layout" style="--pc-cols: ${pcCols}; --mo-cols: ${Math.floor(moCols)};">
                 ${reviews.map(id => this.getCardHTML(id)).join('')}
               </div>`
-            : `<div class="swiper rit-main-swiper">
+          : `<div class="swiper rit-main-swiper">
                 <div class="swiper-wrapper">
                   ${reviews.map(id => `<div class="swiper-slide">${this.getCardHTML(id)}</div>`).join('')}
                 </div>
               </div>`
-          }
+        }
         `;
 
       container.innerHTML = mainHtml;

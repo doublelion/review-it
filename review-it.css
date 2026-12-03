@@ -1182,3 +1182,8 @@ body.rit-hide-default-back #contents .xans-layout-mobileaction.RTMB,
 #contents.rit-hide-default-back .xans-layout-mobileaction.RTMB {
   display: none !important;
 }
+
+
+.rit-header-actions {
+  margin-top: 1rem;
+}
