@@ -758,7 +758,7 @@
       // ==================================================
       const reviewImg =
         Array.isArray(d.all_images)
-          ? d.all_images.find(isValidImage)
+          ? d.all_images.find(src => this.isValidImage(src))
           : null;
 
       // ==================================================
@@ -768,7 +768,16 @@
         d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
         d.product_img,
         d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
-      ].find(isValidImage) || null;
+      ].find(src => this.isValidImage(src)) || null;
+
+      const reviewImages = Array.isArray(d.all_images)
+        ? d.all_images.filter(src => this.isValidImage(src))
+        : [];
+
+      const validImages = [...new Set(
+        productImg ? [productImg, ...reviewImages] : reviewImages
+      )];
+
 
       // ==================================================
       // 3순위 : 최후의 보루 (기본 썸네일)
@@ -893,21 +902,16 @@
         d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
         d.product_img,
         d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
-      ].find(isValidImage) || null;
+      ].find(src => this.isValidImage(src)) || null;
 
       const reviewImages = Array.isArray(d.all_images)
-        ? d.all_images.filter(img =>
-          img &&
-          typeof img === 'string' &&
-          !img.includes('rit_noimg.jpg')
-        )
+        ? d.all_images.filter(src => this.isValidImage(src))
         : [];
 
+      const validImages = [...new Set(
+        productImg ? [productImg, ...reviewImages] : reviewImages
+      )];
 
-
-      const validImages = productImg
-        ? [productImg, ...reviewImages]
-        : reviewImages;
 
       if (validImages.length > 0) {
         const swiperControls = validImages.length > 1 ? `
@@ -1016,17 +1020,25 @@
           };
 
           // 💡 1순위: 유효한 상품 이미지 탐색
-
           const productImg = [
             d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
             d.product_img,
             d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
-          ].find(isValidImage) || null;
+          ].find(src => this.isValidImage(src)) || null;
+
+          const reviewImages = Array.isArray(d.all_images)
+            ? d.all_images.filter(src => this.isValidImage(src))
+            : [];
+
+          const validImages = [...new Set(
+            productImg ? [productImg, ...reviewImages] : reviewImages
+          )];
+
 
           // 💡 2순위: 유효한 리뷰 첨부 이미지 탐색
 
           const reviewImg = Array.isArray(d.all_images)
-            ? d.all_images.find(isValidImage)
+            ? d.all_images.find(src => this.isValidImage(src))
             : null;
 
           // 💡 최종 썸네일 결정
@@ -1114,7 +1126,7 @@
           currentReviewData?.product_image,
           currentReviewData?.product_img,
           currentReviewData?.scraped_product_img
-        ].find(isValidImage) || null;
+        ].find(src => this.isValidImage(src)) || null;
 
         // ✅ 방어 로직: 상품 이미지나 상품명이 확인된 경우에만 모달 내 상품 보기 버튼 생성
         const hasValidProduct = Boolean(validProductImg || currentReviewData?.product_name || currentReviewData?.scraped_product_name);
