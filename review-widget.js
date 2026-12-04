@@ -21,7 +21,8 @@
 
   if (isBoardPage) {
     // 1. 일반 URL: /board/product/list... 이면서 board_no가 정확히 '4'일 때만
-    const isStandardReviewBoard = currentPath.includes('/board/product/list') && (!boardNo || boardNo === '4');    // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
+    const isStandardReviewBoard = currentPath.includes('/board/product/list') && (!boardNo || boardNo === '4');
+    // 2. 카페24 SEO URL: /board/상품-사용후기/4/ 또는 /board/review/4/ 형태일 때만
     const isSeoReviewBoard = /^\/board\/[^/]+\/4(\/|$)/.test(decodedPath) && (!boardNo || boardNo === '4');
 
     const isReviewList = isStandardReviewBoard || isSeoReviewBoard;
@@ -119,6 +120,7 @@
       grid_rows_desktop: 5,
       grid_rows_mobile: 2
     },
+
     // 🛡️ [신규] 카페24 비진열/삭제 상품 실시간 판별기 (세션 캐시로 중복 호출 완벽 방지)
     async checkProductAlive(productNo) {
       if (!productNo) return false;
@@ -312,7 +314,7 @@
       return name.substring(0, 2) + '**';
     },
 
-    // 👇 이 메서드를 ReviewApp 안에 추가해 주세요!
+    // ✅ 공통 이미지 유효성 검사기 (더미/노이미지/스팸 이미지 원천 차단)
     isValidImage(src) {
       if (!src || typeof src !== 'string') return false;
       const val = src.trim();
@@ -323,7 +325,6 @@
     },
 
     async _fetchAndSeparateContent(articleNo, boardNo = '4') {
-      // (기존 스크래퍼 추출 로직 완벽히 유지 - 지면상 생략 없이 모두 보존됨)
       try {
         const res = await fetch(`/board/product/read.html?board_no=${boardNo}&no=${articleNo}`);
         if (!res.ok) throw new Error("Network response was not ok");
@@ -394,7 +395,6 @@
 
             if (nameText) extractedWriter = nameText;
           }
-
         }
 
         let extractedProductNo = null;
@@ -470,7 +470,6 @@
           if (!uniqueSet.has(finalSrc)) { uniqueSet.add(finalSrc); extractedImages.push(finalSrc); }
           if (elToRemove) elToRemove.remove();
         };
-
 
         if (contentArea) {
           contentArea.querySelectorAll('img').forEach(img => {
@@ -589,8 +588,6 @@
       }
     },
 
-
-
     renderWidget() {
       const container = document.getElementById('review-it-widget') || document.getElementById('rit-widget-container');
       if (!container) return;
@@ -660,7 +657,6 @@
           };
         };
 
-
         let ritSwiper = new Swiper('.rit-main-swiper', getSwiperConfig());
         let isDesktopLast = window.innerWidth >= 1024;
 
@@ -682,9 +678,7 @@
         });
       }
       this.initModal();
-
       this.pruneDeadProductChips(container); // ✅ 죽은 상품 칩 백그라운드 자동 제거
-
     },
 
     initModal() {
@@ -737,74 +731,26 @@
     getCardHTML(id) {
       const d = this.data[id];
 
-      // ==================================================
-      // 이미지 유효성 검사 (더미 및 스팸 이미지 강력 차단)
-      // ==================================================
-      const isValidImage = (src) => {
-        if (!src || typeof src !== 'string') {
-          return false;
-        }
-
-        const value = src.trim();
-
-        if (
-          !value ||
-          value === 'null' ||
-          value === 'undefined' ||
-          value === '[object Object]'
-        ) {
-          return false;
-        }
-
-        // 💡 핵심 방어 로직: 리뷰 이미지인 척하는 기본 이미지나 더미 이미지 원천 차단
-        if (value.includes('rit_noimg.jpg')) return false;
-        if (CONFIG.SPAM_KEYWORDS && CONFIG.SPAM_KEYWORDS.test(value)) return false;
-
-        return true;
-      };
-
-      // ==================================================
       // 1순위 : 리뷰 첨부 이미지
-      // ==================================================
-      const reviewImg =
-        Array.isArray(d.all_images)
-          ? d.all_images.find(src => this.isValidImage(src))
-          : null;
+      const reviewImg = Array.isArray(d.all_images)
+        ? d.all_images.find(src => this.isValidImage(src))
+        : null;
 
-      // ==================================================
       // 2순위 : 상품 이미지 (칩에서 정상 노출되는 데이터 최우선 탐색)
-      // ==================================================
       const productImg = [
         d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
         d.product_img,
         d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
       ].find(src => this.isValidImage(src)) || null;
 
-      const reviewImages = Array.isArray(d.all_images)
-        ? d.all_images.filter(src => this.isValidImage(src))
-        : [];
-
-      const validImages = [...new Set(
-        productImg ? [productImg, ...reviewImages] : reviewImages
-      )];
-
-
-      // ==================================================
       // 3순위 : 최후의 보루 (기본 썸네일)
-      // ==================================================
-      const thumb =
-        reviewImg ||
-        productImg ||
-        CONFIG.DEFAULT_IMG;
+      const thumb = reviewImg || productImg || CONFIG.DEFAULT_IMG;
 
       const rawName = (d.author_name ? d.author_name : (d.writer || '고객')).trim();
-
       const cleanMall = (CONFIG.MALL_NAME || CONFIG.mallName || '').trim().toLowerCase();
       const cleanRaw = rawName.toLowerCase();
       const isMallOwner = (cleanMall && cleanRaw.length >= 2 && (cleanRaw.includes(cleanMall) || cleanMall.includes(cleanRaw)))
         || CONFIG.ADMIN_KEYWORDS.some(k => cleanRaw.includes(k.toLowerCase()));
-
-
 
       const displayName = isMallOwner ? rawName : this.maskName(rawName);
       const avgScore = d.product_avg_score || d.stars || 5;
@@ -841,8 +787,6 @@
           <span style="font-size: 11px; color: #475569; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${actualProductName}</span>
         </div>
       ` : '';
-
-
 
       const verifiedBadgeHtml = !isMallOwner ? `
       <span style="position: absolute; right: 8px; bottom: 8px; background: rgba(255,255,255,0.85); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); color: #3f3f46; padding: 4px 6px; border-radius: 4px; font-size: 9.5px; font-weight: 700; letter-spacing: -0.5px; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">구매 인증</span>
@@ -921,7 +865,6 @@
       const validImages = [...new Set(
         productImg ? [productImg, ...reviewImages] : reviewImages
       )];
-
 
       if (validImages.length > 0) {
         const swiperControls = validImages.length > 1 ? `
@@ -1019,45 +962,21 @@
         gi.innerHTML = this.listOrder.map(id => {
           const d = this.data[id];
 
-          // 💡 [핵심] 스와이퍼/카드뷰와 동일한 이미지 유효성 검사 로직 추가 (더미/노이미지 차단)
-          const isValidImage = (src) => {
-            if (!src || typeof src !== 'string') return false;
-            const val = src.trim();
-            if (!val || val === 'null' || val === 'undefined' || val === '[object Object]') return false;
-            if (val.includes('rit_noimg.jpg')) return false;
-            if (CONFIG.SPAM_KEYWORDS && CONFIG.SPAM_KEYWORDS.test(val)) return false;
-            return true;
-          };
-
-          // 💡 1순위: 유효한 상품 이미지 탐색
+          // 1순위: 유효한 상품 이미지 탐색
           const productImg = [
             d.product_image,       // ✅ 1순위: 카페24 API 고해상도 정식 이미지
             d.product_img,
             d.scraped_product_img  // 3순위: 게시판 스크래핑 이미지 폴백
           ].find(src => this.isValidImage(src)) || null;
 
-          const reviewImages = Array.isArray(d.all_images)
-            ? d.all_images.filter(src => this.isValidImage(src))
-            : [];
-
-          const validImages = [...new Set(
-            productImg ? [productImg, ...reviewImages] : reviewImages
-          )];
-
-
-          // 💡 2순위: 유효한 리뷰 첨부 이미지 탐색
-
+          // 2순위: 유효한 리뷰 첨부 이미지 탐색
           const reviewImg = Array.isArray(d.all_images)
             ? d.all_images.find(src => this.isValidImage(src))
             : null;
 
-          // 💡 최종 썸네일 결정
-          // 상품 이미지 → 리뷰 이미지 → 최후의 보루 폴백
+          // 최종 썸네일 결정: 상품 이미지 → 리뷰 이미지 → 기본 썸네일
+          const imgUrl = productImg || reviewImg || CONFIG.DEFAULT_IMG;
 
-          const imgUrl =
-            productImg ||
-            reviewImg ||
-            CONFIG.DEFAULT_IMG;
           return `
         <div class="rit-grid-thumb" onclick="ReviewApp.renderDetail('${id}')">
           <img
@@ -1123,15 +1042,6 @@
       if (validProductNo) {
         const productUrl = `/product/detail.html?product_no=${validProductNo}`;
 
-        const isValidImage = (src) => {
-          if (!src || typeof src !== 'string') return false;
-          const val = src.trim();
-          if (!val || val === 'null' || val === 'undefined' || val === '[object Object]') return false;
-          if (val.includes('rit_noimg.jpg')) return false;
-          if (CONFIG.SPAM_KEYWORDS && CONFIG.SPAM_KEYWORDS.test(val)) return false;
-          return true;
-        };
-
         const validProductImg = [
           currentReviewData?.product_image,
           currentReviewData?.product_img,
@@ -1149,9 +1059,7 @@
             </a>
           `;
         }
-
       }
-
 
       const headerHtml = `
         <div class="rit-comm-head" style="margin-top:25px; border-top:1px solid #eee; padding-top:15px; margin-bottom:15px; display:flex; justify-content:space-between; align-items:center;">
@@ -1160,6 +1068,7 @@
         </div>
       `;
       setTimeout(() => this.pruneDeadProductChips(container), 0);
+
       if (comments.length === 0) {
         container.innerHTML = headerHtml + `
         <div class="rit-no-comm" style="margin-top:10px; padding:20px; text-align:center;">
