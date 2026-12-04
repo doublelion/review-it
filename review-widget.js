@@ -312,6 +312,16 @@
       return name.substring(0, 2) + '**';
     },
 
+    // 👇 이 메서드를 ReviewApp 안에 추가해 주세요!
+    isValidImage(src) {
+      if (!src || typeof src !== 'string') return false;
+      const val = src.trim();
+      if (!val || val === 'null' || val === 'undefined' || val === '[object Object]') return false;
+      if (val.includes('rit_noimg.jpg')) return false;
+      if (CONFIG.SPAM_KEYWORDS && CONFIG.SPAM_KEYWORDS.test(val)) return false;
+      return true;
+    },
+
     async _fetchAndSeparateContent(articleNo, boardNo = '4') {
       // (기존 스크래퍼 추출 로직 완벽히 유지 - 지면상 생략 없이 모두 보존됨)
       try {
