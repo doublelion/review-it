@@ -35,9 +35,9 @@ module.exports = async (req, res) => {
       // Vercel 서버에서 가볍게 Ping(GET)을 때려보고, 없으면 안전하게 튕겨냅니다.
       try {
         const pingRes = await fetch(`https://${mall_id}.cafe24api.com/api/v2/oauth/authorize`, {
-           method: 'HEAD' // 바디 없이 헤더만 요청해서 부하 최소화
+          method: 'HEAD' // 바디 없이 헤더만 요청해서 부하 최소화
         });
-        
+
         // 400 에러(client_id 누락 등)가 뜨더라도 호스트 서버 자체는 살아있다는 증거이므로 통과시킵니다.
         // 하지만 호스트 자체를 찾을 수 없다면 fetch 자체가 실패(catch)로 빠지게 됩니다.
       } catch (pingError) {
@@ -114,6 +114,24 @@ module.exports = async (req, res) => {
         return await redirectToAuth();
       }
 
+      // 💡 [보정] 앱 삭제 후 재설치 시 기존 토큰은 폐기되므로 실제 유효성 검증
+      try {
+        const tokenCheckRes = await fetch(`https://${mall_id}.cafe24api.com/api/v2/admin/shops`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${mallData.access_token}`,
+            'X-Cafe24-Api-Version': '2025-12-01'
+          }
+        });
+
+        if (tokenCheckRes.status === 401 || tokenCheckRes.status === 403) {
+          console.log(`[토큰 폐기 감지] ${mall_id} - 재설치(권한 재승인 및 스크립트 자동 주입)로 이동합니다.`);
+          return await redirectToAuth();
+        }
+      } catch (checkErr) {
+        console.error(`[토큰 검증 중 네트워크 예외] ${mall_id}:`, checkErr.message);
+      }
+
       await fetch(`${SUPABASE_URL}/rest/v1/active_malls?on_conflict=mall_id`, {
         method: 'POST',
         headers: {
@@ -130,6 +148,8 @@ module.exports = async (req, res) => {
 
       const authSignature = crypto.createHmac('sha256', CAFE24_CLIENT_SECRET).update(mall_id).digest('hex');
       return res.redirect(`/admin.html?mall_id=${mall_id}&auth_sig=${authSignature}`);
+
+
     }
 
   } catch (error) {
